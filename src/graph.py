@@ -4,13 +4,12 @@ from math import inf
 from operator import itemgetter
 from pprint import pformat
 from typing import Any, Callable, Iterable, Self
-from more_itertools import consume
 
 import networkx as nx
 
 
 def add_key_incr(dct: dict[int, Any], v: Any) -> None:
-    key = max(dct) + 1 if dct else 0
+    key = max(dct, default=-1) + 1
     dct[key] = v
 
 
@@ -22,9 +21,8 @@ def valid_amounts(amounts: list[int | float]) -> bool:
     return all(map(is_valid_amount, amounts))
 
 
-def max_balance[T](dct: dict[T, int], as_value: bool = False) -> T | int:
-    id_, _ = max(dct.items(), key=itemgetter(1))
-    return id_ if not as_value else dct[id_]
+def max_balance[T](dct: dict[T, int]) -> T:
+    return max(dct, key=dct.__getitem__)
 
 
 class Graph[K](nx.DiGraph):
@@ -77,9 +75,7 @@ class Graph[K](nx.DiGraph):
         two edges that have the same connecting nodes doesn't update the same channel,
         but opens a new one instead. If a channel (u, v, amount) is opened, and then
         another channel (v, u, amount) is opened, 2 channels will be created."""
-        self.open_bichannels(
-            channels=[((u, amount), (v, 0)) for u, v, amount in channels]
-        )
+        self.open_bichannels(((u, amount), (v, 0)) for u, v, amount in channels)
 
     def close_channel(self, channel: tuple[K, K], id_: int) -> None:
         "Closes a channel and removes it from the graph. `id_` is the channel id."
@@ -134,17 +130,12 @@ class Graph[K](nx.DiGraph):
 
     def max_sendable(self, source: K, target: K) -> float:
         path = self.shortest_path(source, target)
-        max_amount = min(
-            max_balance(self[u][v]["channels"], as_value=True)
-            for u, v in pairwise(path)
+        return min(
+            max(self[u][v]["channels"].values(), default=0) for u, v in pairwise(path)
         )
-        return max_amount
 
     def _path_cost(self, path: Iterable[K]) -> float:
         return sum(starmap(self.edge_cost, pairwise(path)))
-
-    def reset(self) -> None:
-        self.remove_edges_from(list(self.edges))
 
 
 def main() -> None:

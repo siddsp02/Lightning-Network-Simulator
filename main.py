@@ -18,7 +18,6 @@ MIN_TRANSACTION_VALUE = 5
 MAX_TRANSACTION_VALUE = 250
 DEFAULT_TRANSACTION_VALUE = MIN_TRANSACTION_VALUE
 DEFAULT_CHANNEL_BALANCE = MAX_TRANSACTION_VALUE
-INFINITY = 0xFFFFFFFFFFFFFFFF
 
 
 def remaining_nodes(graph: Graph, node: str) -> list[str]:
@@ -30,7 +29,7 @@ def max_channels_created(graph: Graph, node: str) -> bool:
 
 
 def unpopulated_nodes(graph: Graph, nodes: Iterable[str]) -> Iterable[str]:
-    return filterfalse(partial(max_channels_created, graph), nodes)
+    return (node for node in nodes if not max_channels_created(graph, node))
 
 
 def _open_channel(graph: Graph[str], u: str, v: str) -> None:
@@ -48,7 +47,7 @@ def _open_channel(graph: Graph[str], u: str, v: str) -> None:
 
 
 def generate_channels(graph: Graph) -> None:
-    nodes = unpopulated_nodes(graph, map(str, sorted(graph.nodes)))
+    nodes = unpopulated_nodes(graph, sorted(graph.nodes))
     for node in nodes:
         neighbours = unpopulated_nodes(graph, remaining_nodes(graph, node))
         for neighbour in neighbours:
@@ -76,8 +75,6 @@ def _send(graph: Graph[str], sender: str, receiver: str, amount: int) -> TxData[
         return TxData(deque(), sender, receiver, 0, 0, TxStatus.UNREACHABLE)
     path = deque(paths[receiver])
     hops = len(path) - 1
-    if hops >= INFINITY:
-        return TxData(path, sender, receiver, 0, 0, TxStatus.UNREACHABLE)
     if any(max(graph[u][v]["channels"].values()) < amount for u, v in pairwise(path)):
         return TxData(path, sender, receiver, 0, hops, TxStatus.INSUFFICIENT_FUNDS)
     for edge in pairwise(path):
@@ -86,16 +83,49 @@ def _send(graph: Graph[str], sender: str, receiver: str, amount: int) -> TxData[
 
 
 def generate_txs(
-    graph: Graph, n=NUMBER_OF_TRANSACTIONS, txval=DEFAULT_TRANSACTION_VALUE
+    graph: Graph,
+    n: int = NUMBER_OF_TRANSACTIONS,
+    txval: int = DEFAULT_TRANSACTION_VALUE,
 ) -> list[TxData[str]]:
     txs: list[TxData[str]] = []
+    nodes = sorted(graph.nodes)
     while len(txs) < n:
-        sender, receiver = random.sample(sorted(graph.nodes), 2)
+        sender, receiver = random.sample(nodes, 2)
         balance = sum(sum(data["channels"].values()) for data in graph[sender].values())
         if balance < txval:
             continue
         txs.append(_send(graph, sender, receiver, txval))
     return txs
+
+
+def print_statistics(txs: list[TxData[str]], elapsed: float) -> None:
+    counter = Counter(tx.status for tx in txs)
+    successes = counter[TxStatus.SUCCESS]
+    attempts = len(txs)
+    failures = attempts - successes
+    successful_hops = [tx.hops for tx in txs if tx.status == TxStatus.SUCCESS]
+    avg_hops = statistics.mean(successful_hops)
+    med_hops = statistics.median(successful_hops)
+    max_hops_tx = max(
+        (tx for tx in txs if tx.status != TxStatus.UNREACHABLE), key=lambda x: x.hops
+    )
+
+    pprint(counter)
+    print()
+    print(
+        "=" * 80,
+        f"Attempted Transactions: {attempts:_}",
+        f"Successes: {successes}",
+        f"Failures: {failures}",
+        f"Success Rate: {successes/attempts:.2%}",
+        f"Attempted Transactions Per Second: {attempts // elapsed}",
+        f"Average Hops Per Successful Transaction: {avg_hops:.1f}",
+        f"Median Hops Per Successful Transaction: {med_hops:.1f}",
+        "=" * 80,
+        sep="\n",
+    )
+    print(f"Max Hops For Transaction: {max_hops_tx.hops}")
+    print(max_hops_tx)
 
 
 def main() -> None:
@@ -110,40 +140,12 @@ def main() -> None:
 
     # Generate transactions on the network.
     print("Generating transactions...")
-    t0 = time.perf_counter()
+    start = time.perf_counter()
     txs = generate_txs(graph)
-    t1 = time.perf_counter()
+    elapsed = time.perf_counter() - start
     print("Finished generating transactions.\n")
 
-    # Calculate network statistics.
-    counter = Counter(tx.status for tx in txs)
-    successes = counter[TxStatus.SUCCESS]
-    attempts = len(txs)
-    failures = attempts - successes
-    lst = [tx.hops for tx in txs if tx.status == TxStatus.SUCCESS]
-    avg_hops = statistics.mean(lst)
-    med_hops = statistics.median(lst)
-    max_hops_tx = max(
-        (tx for tx in txs if tx.status != TxStatus.UNREACHABLE), key=lambda x: x.hops
-    )
-
-    # Print network statistics.
-    pprint(counter)
-    print()
-    print(
-        "=" * 80,
-        f"Attempted Transactions: {attempts:_}",
-        f"Successes: {successes}",
-        f"Failures: {failures}",
-        f"Success Rate: {successes/attempts:.2%}",
-        f"Attempted Transactions Per Second: {attempts//(t1-t0)}",
-        f"Average Hops Per Successful Transaction: {avg_hops:.1f}",
-        f"Median Hops Per Successful Transaction: {med_hops:.1f}",
-        "=" * 80,
-        sep="\n",
-    )
-    print(f"Max Hops For Transaction: {max_hops_tx.hops}")
-    print(max_hops_tx)
+    print_statistics(txs, elapsed)
     if len(graph) <= 30:
         print("=" * 80)
         pprint(graph)
