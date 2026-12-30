@@ -4,6 +4,7 @@ from math import inf
 from operator import itemgetter
 from pprint import pformat
 from typing import Any, Callable, Iterable, Self
+from more_itertools import consume
 
 import networkx as nx
 
@@ -40,7 +41,7 @@ class Graph[K](nx.DiGraph):
     __str__ = __repr__
     shortest_path = nx.shortest_path
 
-    def add_edge(self, u, v, **attr) -> None:
+    def add_edge(self, u, v, **attr) -> None:  # type: ignore
         "Adds an edge to the graph, ensuring edges are mirrored properly."
         super().add_edge(u, v, channels={}, **attr)
         super().add_edge(v, u, channels={}, **attr)
@@ -60,8 +61,12 @@ class Graph[K](nx.DiGraph):
         Calling two edges that connect the same nodes doesn't update the same
         channel, but opens a new one instead."""
         for (u, u_balance), (v, v_balance) in channels:
+            if u not in self or v not in self:
+                raise ValueError("Both nodes must exist before opening a channel.")
+            if u == v:
+                raise ValueError("A node cannot open a channel with itself.")
             if not valid_amounts([u_balance, v_balance]):
-                raise ValueError
+                raise ValueError("Invalid amounts.")
             if (u, v) not in self.edges:
                 self.add_edge(u, v)
             add_key_incr(self[u][v]["channels"], u_balance)
@@ -93,20 +98,18 @@ class Graph[K](nx.DiGraph):
         picker: Callable[[dict[int, Any]], int] = max_balance,
     ) -> None:
         "Transfer an amount across an edge (u, v)."
-        # TODO: Add checks for the amount being sent to ensure that
-        # a node cannot send more than its allowed "balance".
         if edge not in self.edges:
             raise LookupError
         if not is_valid_amount(amount):
             raise ValueError
         u, v = edge
         u_channels = self[u][v]["channels"]
-        v_channels = self[v][u]["channels"]
         channel_id = picker(u_channels)
         balance = u_channels[channel_id]
-        if balance < amount:
-            raise ValueError
-        u_channels[channel_id] -= amount
+        if amount > balance:
+            raise ValueError("Amount exceeds the selected channel's balance")
+        v_channels = self[v][u]["channels"]
+        u_channels[channel_id] = balance - amount
         v_channels[channel_id] += amount
 
     def _transfer_no_check(
@@ -123,7 +126,7 @@ class Graph[K](nx.DiGraph):
         v_channels[channel_id] += amount
 
     def send(self, source: K, target: K, amount: int) -> None:
-        if amount < self.max_sendable(source, target):
+        if not is_valid_amount(amount) or amount > self.max_sendable(source, target):
             raise ValueError
         path = self.shortest_path(source, target)
         for edge in pairwise(path):
@@ -147,7 +150,7 @@ class Graph[K](nx.DiGraph):
 def main() -> None:
     g = Graph()
     g.open_channels([(1, 0, 32), (1, 3, 25), (3, 1, 12)])
-    # print(g)
+    print(g)
     # g.send(source=1, target=0, amount=20)
     # print(g)
     print(g.max_sendable(1, 3))
