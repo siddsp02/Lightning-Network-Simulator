@@ -30,10 +30,9 @@ class Graph[K](nx.DiGraph):
         self._make_edges_symmetrical()
 
     def __repr__(self) -> str:
-        data = nx.to_dict_of_dicts(self)
-        fmt = textwrap.indent(pformat(data), " " * 4)
-        clsname = type(self).__name__
-        return f"{clsname}(\n{fmt},\n)"
+        data = pformat(dict(self.adjacency()))
+        body = textwrap.indent(data, "    ")
+        return f"{type(self).__name__}(\n{body},\n)"
 
     __str__ = __repr__
     shortest_path = nx.shortest_path
@@ -139,6 +138,7 @@ class Graph[K](nx.DiGraph):
 
 def main() -> None:
     g = Graph()
+    g.add_nodes_from(range(20))
     g.open_channels([(1, 0, 32), (1, 3, 25), (3, 1, 12)])
     print(g)
     # g.send(source=1, target=0, amount=20)
