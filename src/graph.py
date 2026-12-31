@@ -1,14 +1,13 @@
 import textwrap
 from itertools import pairwise, starmap
 from math import inf
-from operator import itemgetter
 from pprint import pformat
 from typing import Any, Callable, Iterable, Self
 
 import networkx as nx
 
 
-def add_key_incr(dct: dict[int, Any], v: Any) -> None:
+def add_with_next_key[T](dct: dict[int, T], v: T) -> None:
     key = max(dct, default=-1) + 1
     dct[key] = v
 
@@ -67,8 +66,8 @@ class Graph[K](nx.DiGraph):
                 raise ValueError("Invalid amounts.")
             if (u, v) not in self.edges:
                 self.add_edge(u, v)
-            add_key_incr(self[u][v]["channels"], u_balance)
-            add_key_incr(self[v][u]["channels"], v_balance)
+            add_with_next_key(self[u][v]["channels"], u_balance)
+            add_with_next_key(self[v][u]["channels"], v_balance)
 
     def open_channels(self, channels: Iterable[tuple[K, K, int]]) -> None:
         """Opens multiple channels with balances only on one side. Note that calling
