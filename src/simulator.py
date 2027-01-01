@@ -5,12 +5,14 @@ from collections import Counter, deque
 from dataclasses import dataclass, field
 from functools import cached_property
 from itertools import combinations, pairwise
+import networkx as nx
 from pprint import pprint
 from typing import Iterable, NamedTuple
 
 from more_itertools import divide
 
 from src.graph import Graph
+
 from src.utils import TxData, TxStatus
 
 NUMBER_OF_TRANSACTIONS = 100_000
@@ -138,8 +140,8 @@ class Simulator[K]:
     def send(self, sender: K, receiver: K, amount: int) -> TxData[K]:
         paths = self.graph.shortest_path(sender)
         if receiver not in paths:
-            return TxData(deque(), sender, receiver, 0, 0, TxStatus.UNREACHABLE)
-        path = deque(paths[receiver])
+            return TxData([], sender, receiver, 0, 0, TxStatus.UNREACHABLE)
+        path = paths[receiver]
         hops = len(path) - 1
         if any(
             max(self.graph[u][v]["channels"].values()) < amount

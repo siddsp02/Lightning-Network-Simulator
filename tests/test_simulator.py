@@ -1,4 +1,3 @@
-from collections import deque
 from unittest.mock import patch
 
 import pytest
@@ -74,7 +73,7 @@ def test_send_multiple_hops(sim: Simulator[str]) -> None:
 
     tx = sim.send("a", "c", 10)
 
-    assert tx == TxData(deque("abc"), "a", "c", 10, 2, TxStatus.SUCCESS)
+    assert tx == TxData(["a", "b", "c"], "a", "c", 10, 2, TxStatus.SUCCESS)
     for u, v in [("a", "b"), ("b", "c")]:
         assert sim.graph[u][v]["channels"] == {0: 0}
         assert sim.graph[v][u]["channels"] == {0: 20}
@@ -86,7 +85,7 @@ def test_insufficient_funds_on_last_hop(sim: Simulator[str]) -> None:
 
     tx = sim.send("a", "c", 3)
 
-    assert tx == TxData(deque("abc"), "a", "c", 0, 2, TxStatus.INSUFFICIENT_FUNDS)
+    assert tx == TxData(["a", "b", "c"], "a", "c", 0, 2, TxStatus.INSUFFICIENT_FUNDS)
     assert sim.graph["a"]["b"]["channels"] == {0: 10}
     assert sim.graph["b"]["a"]["channels"] == {0: 10}
     assert sim.graph["b"]["c"]["channels"] == {0: 2}
@@ -96,7 +95,7 @@ def test_insufficient_funds_on_last_hop(sim: Simulator[str]) -> None:
 def test_unreachable(sim: Simulator[str]) -> None:
     sim.open_channel("a", "b")
     tx = sim.send("a", "c", 1)
-    assert tx == TxData(deque(), "a", "c", 0, 0, TxStatus.UNREACHABLE)
+    assert tx == TxData([], "a", "c", 0, 0, TxStatus.UNREACHABLE)
     assert sim.graph["a"]["b"]["channels"] == {0: 10}
 
 
@@ -113,8 +112,8 @@ def test_generate_txs_skips_unfunded_senders(sim: Simulator[str]) -> None:
         txs
         == sim.txs
         == [
-            TxData(deque("ab"), "a", "b", 3, 1, TxStatus.SUCCESS),
-            TxData(deque(), "b", "c", 0, 0, TxStatus.UNREACHABLE),
+            TxData(["a", "b"], "a", "b", 3, 1, TxStatus.SUCCESS),
+            TxData([], "b", "c", 0, 0, TxStatus.UNREACHABLE),
         ]
     )
 
@@ -124,17 +123,17 @@ def test_integer_nodes() -> None:
     graph.add_nodes_from([0, 1])
     sim = Simulator(graph, SimulatorConfig())
     sim.open_channel(0, 1)
-    assert sim.send(0, 1, 5) == TxData(deque([0, 1]), 0, 1, 5, 1, TxStatus.SUCCESS)
+    assert sim.send(0, 1, 5) == TxData([0, 1], 0, 1, 5, 1, TxStatus.SUCCESS)
 
 
 def test_print_statistics(
     sim: Simulator[str], capsys: pytest.CaptureFixture[str]
 ) -> None:
     sim.txs = [
-        TxData(deque("ab"), "a", "b", 5, 1, TxStatus.SUCCESS),
-        TxData(deque("abc"), "a", "c", 5, 2, TxStatus.SUCCESS),
-        TxData(deque("ab"), "a", "b", 0, 1, TxStatus.INSUFFICIENT_FUNDS),
-        TxData(deque(), "a", "d", 0, 0, TxStatus.UNREACHABLE),
+        TxData(["a", "b"], "a", "b", 5, 1, TxStatus.SUCCESS),
+        TxData(["a", "b", "c"], "a", "c", 5, 2, TxStatus.SUCCESS),
+        TxData(["a", "b"], "a", "b", 0, 1, TxStatus.INSUFFICIENT_FUNDS),
+        TxData([], "a", "d", 0, 0, TxStatus.UNREACHABLE),
     ]
     sim.elapsed = 2.0
     sim.print_stats()
@@ -181,9 +180,11 @@ def test_stats_mixed_results(sim: Simulator[str]) -> None:
 
 
 def test_stats_from_transactions() -> None:
-    direct = TxData(deque("ab"), "a", "b", 1, 1, TxStatus.SUCCESS)
-    routed = TxData(deque("abcd"), "a", "d", 1, 3, TxStatus.SUCCESS)
-    failed = TxData(deque("abcde"), "a", "e", 0, 4, TxStatus.INSUFFICIENT_FUNDS)
+    direct = TxData(["a", "b"], "a", "b", 1, 1, TxStatus.SUCCESS)
+    routed = TxData(["a", "b", "c", "d"], "a", "d", 1, 3, TxStatus.SUCCESS)
+    failed = TxData(
+        ["a", "b", "c", "d", "e"], "a", "e", 0, 4, TxStatus.INSUFFICIENT_FUNDS
+    )
     stats = SimulatorStats((direct, routed, failed), elapsed=2.0)
 
     assert stats.attempts == 3

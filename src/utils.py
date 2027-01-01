@@ -1,8 +1,7 @@
 import textwrap
-from collections import deque
 from enum import Enum, auto
 from itertools import starmap
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
 
 class TxStatus(Enum):
@@ -12,7 +11,7 @@ class TxStatus(Enum):
 
 
 class TxData[T](NamedTuple):
-    path: deque[T]
+    path: list[T]
     sender: T
     receiver: T
     amount: int
