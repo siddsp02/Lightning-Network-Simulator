@@ -6,6 +6,8 @@ from typing import Any, Callable, Iterable, Self
 
 import networkx as nx
 
+type Edge[T] = tuple[T, T]
+
 
 def add_with_next_key[T](dct: dict[int, T], v: T) -> None:
     key = max(dct, default=-1) + 1
@@ -37,7 +39,7 @@ class Graph[K](nx.DiGraph):
     __str__ = __repr__
     shortest_path = nx.shortest_path
 
-    def add_edge(self, u, v, **attr) -> None:  # type: ignore
+    def add_edge(self, u: K, v: K, **attr) -> None:  # type: ignore
         "Adds an edge to the graph, ensuring edges are mirrored properly."
         super().add_edge(u, v, channels={}, **attr)
         super().add_edge(v, u, channels={}, **attr)
@@ -75,30 +77,32 @@ class Graph[K](nx.DiGraph):
         another channel (v, u, amount) is opened, 2 channels will be created."""
         self.open_bichannels(((u, amount), (v, 0)) for u, v, amount in channels)
 
-    def close_channel(self, channel: tuple[K, K], id_: int) -> None:
+    def close_channel(self, channel: Edge[K], id_: int) -> None:
         "Closes a channel and removes it from the graph. `id_` is the channel id."
         u, v = channel
         del self[u][v]["channels"][id_]
         del self[v][u]["channels"][id_]
 
-    def edge_cost(self, edge: tuple[K, K]) -> float:
-        u, v = edge
-        return 1 if (u, v) in self.edges else inf
+    def edge_cost(self, edge: Edge[K]) -> float:
+        return 1 if edge in self.edges else inf
 
     def transfer(
         self,
-        edge: tuple[K, K],
+        edge: Edge[K],
         amount: int,
-        picker: Callable[[dict[int, Any]], int] = max_balance,
+        selector: Callable[[dict[int, Any]], int] = max_balance,
     ) -> None:
-        "Transfer an amount across an edge (u, v)."
+        """Transfer an amount across an edge (u, v). A selector function
+        can be supplied as an argument to choose which channel to transfer
+        through. By default, the one with the greatest balance is chosen
+        since it ensures the highest probability of a transfer occurring."""
         if edge not in self.edges:
-            raise LookupError
+            raise LookupError(f"Edge {edge} does not exist.")
         if not is_valid_amount(amount):
-            raise ValueError
+            raise ValueError("Amount transferred must be a non-negative integer.")
         u, v = edge
         u_channels = self[u][v]["channels"]
-        channel_id = picker(u_channels)
+        channel_id = selector(u_channels)
         balance = u_channels[channel_id]
         if amount > balance:
             raise ValueError("Amount exceeds the selected channel's balance")
@@ -108,7 +112,7 @@ class Graph[K](nx.DiGraph):
 
     def _transfer_no_check(
         self,
-        edge: tuple[K, K],
+        edge: Edge[K],
         amount: int,
         picker: Callable[[dict[int, Any]], int] = max_balance,
     ) -> None:

@@ -92,6 +92,7 @@ def test_send(graph: Graph[str]) -> None:
 
     with pytest.raises(ValueError):
         graph.send("a", "b", 2)
+
     assert graph["a"]["b"]["channels"] == {0: 1}
     assert graph["b"]["a"]["channels"] == {0: 1}
 
@@ -112,6 +113,7 @@ def test_send_multiple_hops(graph: Graph[str]) -> None:
     assert graph["a"]["b"]["channels"] == {0: 5}
 
     graph.send("a", "c", 2)
+
     assert graph["a"]["b"]["channels"] == {0: 3}
     assert graph["b"]["a"]["channels"] == {0: 2}
     assert graph["b"]["c"]["channels"] == {0: 1}
