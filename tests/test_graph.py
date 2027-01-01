@@ -19,7 +19,6 @@ def graph() -> Graph[str]:
 @pytest.mark.parametrize("a, b", VALID_GRAPH_EDGES)
 def test_open_channel_valid_edges(graph: Graph[str], a: str, b: str) -> None:
     graph.open_bichannels([((a, CHANNEL_BALANCE), (b, CHANNEL_BALANCE))])
-
     assert graph[a][b]["channels"] == {0: CHANNEL_BALANCE}
     assert graph[b][a]["channels"] == {0: CHANNEL_BALANCE}
 
@@ -28,26 +27,25 @@ def test_open_channel_valid_edges(graph: Graph[str], a: str, b: str) -> None:
 def test_open_channel_negative_balance(graph: Graph[str], x: int, y: int) -> None:
     with pytest.raises(ValueError):
         graph.open_bichannels([(("a", x), ("c", y))])
-
     assert graph.number_of_edges() == 0
 
 
 @pytest.mark.parametrize("a, b", [("a", "z"), ("z", "a")])
 def test_open_channel_rejects_missing_nodes(graph: Graph[str], a: str, b: str) -> None:
     with pytest.raises(ValueError):
-        graph.open_channels([(a, b, 3)])
+        graph.open_channels([((a, b), 3)])
 
     assert "z" not in graph
 
 
 def test_open_channel_to_self(graph: Graph[str]) -> None:
     with pytest.raises(ValueError):
-        graph.open_channels([("a", "a", 3)])
+        graph.open_channels([(("a", "a"), 3)])
     assert not graph.has_edge("a", "a")
 
 
 def test_open_multiple_channels(graph: Graph[str]) -> None:
-    graph.open_channels([("a", "b", 3), ("a", "b", 5)])
+    graph.open_channels([(("a", "b"), 3), (("a", "b"), 5)])
 
     assert graph["a"]["b"]["channels"] == {0: 3, 1: 5}
     assert graph["b"]["a"]["channels"] == {0: 0, 1: 0}
@@ -105,7 +103,7 @@ def test_send(graph: Graph[str]) -> None:
 
 
 def test_send_multiple_hops(graph: Graph[str]) -> None:
-    graph.open_channels([("a", "b", 5), ("b", "c", 3)])
+    graph.open_channels([(("a", "b"), 5), (("b", "c"), 3)])
 
     assert graph.max_sendable("a", "c") == 3
     with pytest.raises(ValueError):

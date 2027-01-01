@@ -65,17 +65,17 @@ class Graph[K](nx.DiGraph):
                 raise ValueError("A node cannot open a channel with itself.")
             if not valid_amounts([u_balance, v_balance]):
                 raise ValueError("Invalid amounts.")
-            if (u, v) not in self.edges:
+            if not self.has_edge(u, v):
                 self.add_edge(u, v)
             add_with_next_key(self[u][v]["channels"], u_balance)
             add_with_next_key(self[v][u]["channels"], v_balance)
 
-    def open_channels(self, channels: Iterable[tuple[K, K, int]]) -> None:
+    def open_channels(self, channels: Iterable[tuple[Edge[K], int]]) -> None:
         """Opens multiple channels with balances only on one side. Note that calling
         two edges that have the same connecting nodes doesn't update the same channel,
         but opens a new one instead. If a channel (u, v, amount) is opened, and then
         another channel (v, u, amount) is opened, 2 channels will be created."""
-        self.open_bichannels(((u, amount), (v, 0)) for u, v, amount in channels)
+        self.open_bichannels(((u, amount), (v, 0)) for (u, v), amount in channels)
 
     def close_channel(self, channel: Edge[K], id_: int) -> None:
         "Closes a channel and removes it from the graph. `id_` is the channel id."
@@ -141,9 +141,9 @@ class Graph[K](nx.DiGraph):
 
 
 def main() -> None:
-    g = Graph()
+    g = Graph[int]()
     g.add_nodes_from(range(20))
-    g.open_channels([(1, 0, 32), (1, 3, 25), (3, 1, 12)])
+    g.open_channels([((1, 0), 32), ((1, 3), 25), ((3, 1), 12)])
     print(g)
     # g.send(source=1, target=0, amount=20)
     # print(g)

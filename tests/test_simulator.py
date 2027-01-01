@@ -81,7 +81,7 @@ def test_send_multiple_hops(sim: Simulator[str]) -> None:
 
 def test_insufficient_funds_on_last_hop(sim: Simulator[str]) -> None:
     sim.open_channel("a", "b")
-    sim.graph.open_channels([("b", "c", 2)])
+    sim.graph.open_channels([(("b", "c"), 2)])
 
     tx = sim.send("a", "c", 3)
 
