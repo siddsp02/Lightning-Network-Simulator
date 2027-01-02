@@ -5,22 +5,18 @@ from collections import Counter, deque
 from dataclasses import dataclass, field
 from functools import cached_property
 from itertools import combinations, pairwise
-import networkx as nx
+from networkx import NetworkXNoPath
 from pprint import pprint
 from typing import Iterable, NamedTuple
 
 from more_itertools import divide
 
-from src.graph import Graph
-
-from src.utils import TxData, TxStatus
-
-NUMBER_OF_TRANSACTIONS = 100_000
-CHANNELS_PER_NODE = 4
-MIN_TRANSACTION_VALUE = 5
-MAX_TRANSACTION_VALUE = 250
-DEFAULT_TRANSACTION_VALUE = MIN_TRANSACTION_VALUE
-DEFAULT_CHANNEL_BALANCE = MAX_TRANSACTION_VALUE
+try:
+    from src.graph import Graph
+    from src.utils import TxData, TxStatus
+except ImportError:
+    from graph import Graph
+    from utils import TxData, TxStatus
 
 
 class SimulatorConfig(NamedTuple):
@@ -34,7 +30,7 @@ class SimulatorConfig(NamedTuple):
 
 @dataclass(frozen=True)
 class SimulatorStats[K]:
-    """Derive statistics from a snapshot of recorded transactions."""
+    "Derive statistics from a snapshot of recorded transactions."
 
     txs: tuple[TxData[K], ...] = field(repr=False)
     elapsed: float
@@ -100,10 +96,11 @@ class Simulator[K]:
     elapsed: float = field(default=0.0, init=False)
 
     def remaining_nodes(self, node: K) -> list[K]:
-        return list(self.graph.nodes - self.graph[node].keys() - {node})
+        neighbours = self.graph[node]
+        return [peer for peer in self.graph if peer != node and peer not in neighbours]
 
     def max_channels_created(self, node: K) -> bool:
-        return len(self.graph[node]) == CHANNELS_PER_NODE
+        return len(self.graph[node]) == self.config.channels_per_node
 
     def unpopulated_nodes(self, nodes: Iterable[K]) -> Iterable[K]:
         return (node for node in nodes if not self.max_channels_created(node))
@@ -115,10 +112,12 @@ class Simulator[K]:
         self.graph.open_bichannels([((u, balance), (v, balance))])
 
     def generate_channels(self) -> None:
-        """Greedily connect peers up to the per-node channel limit."""
+        "Greedily connect peers up to the per-node channel limit."
         nodes = self.unpopulated_nodes(self.graph)
         for node in nodes:
-            neighbours = self.unpopulated_nodes(self.remaining_nodes(node))
+            remaining_nodes = self.remaining_nodes(node)
+            random.shuffle(remaining_nodes)
+            neighbours = self.unpopulated_nodes(remaining_nodes)
             for neighbour in neighbours:
                 self.open_channel(node, neighbour)
                 if self.max_channels_created(node):
@@ -138,15 +137,17 @@ class Simulator[K]:
             self.open_channel(u, v)
 
     def send(self, sender: K, receiver: K, amount: int) -> TxData[K]:
-        paths = self.graph.shortest_path(sender)
-        if receiver not in paths:
+        if sender == receiver:
+            raise ValueError("Sender and receiver must be different.")
+
+        try:
+            path = self.graph.shortest_path(sender, receiver)
+        except NetworkXNoPath:
             return TxData([], sender, receiver, 0, 0, TxStatus.UNREACHABLE)
-        path = paths[receiver]
+
         hops = len(path) - 1
-        if any(
-            max(self.graph[u][v]["channels"].values()) < amount
-            for u, v in pairwise(path)
-        ):
+
+        if amount > self.graph.max_sendable_along_path(path):
             return TxData(path, sender, receiver, 0, hops, TxStatus.INSUFFICIENT_FUNDS)
         for edge in pairwise(path):
             self.graph.transfer(edge, amount)

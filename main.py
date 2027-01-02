@@ -1,3 +1,5 @@
+import cProfile
+import pstats
 import random
 from itertools import product
 
@@ -14,9 +16,6 @@ def main() -> None:
 if __name__ == "__main__":
     # To be modified later. Having a seed allows reproducible results.
     random.seed(10)
-
-    import cProfile
-    import pstats
 
     with cProfile.Profile() as pr:
         main()

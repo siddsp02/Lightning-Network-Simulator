@@ -114,12 +114,12 @@ class Graph[K](nx.DiGraph):
         self,
         edge: Edge[K],
         amount: int,
-        picker: Callable[[dict[int, Any]], int] = max_balance,
+        selector: Callable[[dict[int, Any]], int] = max_balance,
     ) -> None:
         u, v = edge
         u_channels = self[u][v]["channels"]
         v_channels = self[v][u]["channels"]
-        channel_id = picker(u_channels)
+        channel_id = selector(u_channels)
         u_channels[channel_id] -= amount
         v_channels[channel_id] += amount
 
@@ -130,11 +130,14 @@ class Graph[K](nx.DiGraph):
         for edge in pairwise(path):
             self._transfer_no_check(edge, amount)
 
-    def max_sendable(self, source: K, target: K) -> float:
-        path = self.shortest_path(source, target)
+    def max_sendable_along_path(self, path: Iterable[K]) -> int:
         return min(
             max(self[u][v]["channels"].values(), default=0) for u, v in pairwise(path)
         )
+
+    def max_sendable(self, source: K, target: K) -> int:
+        path = self.shortest_path(source, target)
+        return self.max_sendable_along_path(path)
 
     def _path_cost(self, path: Iterable[K]) -> float:
         return sum(starmap(self.edge_cost, pairwise(path)))
