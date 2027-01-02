@@ -3,3 +3,4 @@
 *.pyc
 tmp.txt
 /NOTES.md
+/simulator.prof
