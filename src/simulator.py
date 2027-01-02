@@ -154,7 +154,6 @@ class Simulator[K]:
         return TxData(path, sender, receiver, amount, hops, TxStatus.SUCCESS)
 
     def generate_txs(self) -> list[TxData[K]]:
-        start = time.perf_counter()
         nodes = list(self.graph)
         while len(self.txs) < self.config.number_of_txs:
             sender, receiver = random.sample(nodes, 2)
@@ -164,7 +163,6 @@ class Simulator[K]:
             if balance < self.config.tx_val:
                 continue
             self.txs.append(self.send(sender, receiver, self.config.tx_val))
-        self.elapsed += time.perf_counter() - start
         return self.txs
 
     @property
@@ -199,7 +197,9 @@ class Simulator[K]:
 
         # Generate transactions on the network.
         print("Generating transactions...")
+        t0 = time.perf_counter()
         self.generate_txs()
+        self.elapsed += time.perf_counter() - t0
         print("Finished generating transactions.\n")
 
         self.print_stats()

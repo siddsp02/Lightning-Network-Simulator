@@ -2,24 +2,21 @@ import textwrap
 from itertools import pairwise, starmap
 from math import inf
 from pprint import pformat
-from typing import Any, Callable, Iterable, Self
+from typing import Any, Callable, Iterable, Literal, Self
 
 import networkx as nx
 
 type Edge[T] = tuple[T, T]
+type ChannelSelector[T] = Callable[[dict[T, int]], T]
 
 
-def add_with_next_key[T](dct: dict[int, T], v: T) -> None:
-    key = max(dct, default=-1) + 1
-    dct[key] = v
-
-
+# Might comment out.
 def is_valid_amount(amount: int | float) -> bool:
     return isinstance(amount, int) and amount >= 0
 
 
 def valid_amounts(amounts: list[int | float]) -> bool:
-    return all(map(is_valid_amount, amounts))
+    return all(isinstance(amount, int) and amount >= 0 for amount in amounts)
 
 
 def max_balance[T](dct: dict[T, int]) -> T:
@@ -52,6 +49,11 @@ class Graph[K](nx.DiGraph):
     def generate_random(cls, n: int, p: float, seed: int | None = None) -> Self:
         return nx.erdos_renyi_graph(n, p, seed, directed=True, create_using=cls)
 
+    def add_with_next_key(self, edge: Edge[K], amount: int) -> None:
+        u, v = edge
+        key = max(self[u][v]["channels"], default=-1) + 1
+        self[u][v]["channels"][key] = amount
+
     def open_bichannels(
         self, channels: Iterable[tuple[tuple[K, int], tuple[K, int]]]
     ) -> None:
@@ -67,8 +69,8 @@ class Graph[K](nx.DiGraph):
                 raise ValueError("Invalid amounts.")
             if not self.has_edge(u, v):
                 self.add_edge(u, v)
-            add_with_next_key(self[u][v]["channels"], u_balance)
-            add_with_next_key(self[v][u]["channels"], v_balance)
+            self.add_with_next_key((u, v), u_balance)
+            self.add_with_next_key((v, u), v_balance)
 
     def open_channels(self, channels: Iterable[tuple[Edge[K], int]]) -> None:
         """Opens multiple channels with balances only on one side. Note that calling
@@ -90,7 +92,7 @@ class Graph[K](nx.DiGraph):
         self,
         edge: Edge[K],
         amount: int,
-        selector: Callable[[dict[int, Any]], int] = max_balance,
+        selector: ChannelSelector[K] = max_balance,
     ) -> None:
         """Transfer an amount across an edge (u, v). A selector function
         can be supplied as an argument to choose which channel to transfer
@@ -107,14 +109,14 @@ class Graph[K](nx.DiGraph):
         if amount > balance:
             raise ValueError("Amount exceeds the selected channel's balance")
         v_channels = self[v][u]["channels"]
-        u_channels[channel_id] = balance - amount
+        u_channels[channel_id] -= amount
         v_channels[channel_id] += amount
 
     def _transfer_no_check(
         self,
         edge: Edge[K],
         amount: int,
-        selector: Callable[[dict[int, Any]], int] = max_balance,
+        selector: ChannelSelector[K] = max_balance,
     ) -> None:
         u, v = edge
         u_channels = self[u][v]["channels"]

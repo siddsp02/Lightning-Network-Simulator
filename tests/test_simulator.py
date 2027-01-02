@@ -104,9 +104,7 @@ def test_generate_txs_skips_unfunded_senders(sim: Simulator[str]) -> None:
     sim.config = sim.config._replace(number_of_txs=2, tx_val=3)
     pairs = [("c", "a"), ("a", "b"), ("b", "c")]
     with patch("src.simulator.random.sample", side_effect=pairs):
-        with patch("src.simulator.time.perf_counter", side_effect=[1.0, 1.5]):
-            txs = sim.generate_txs()
-    assert sim.stats.transactions_per_second == 4.0
+        txs = sim.generate_txs()
 
     assert (
         txs

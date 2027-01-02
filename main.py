@@ -4,13 +4,14 @@ import random
 from itertools import product
 
 from src.graph import Graph
-from src.simulator import Simulator
+from src.simulator import Simulator, SimulatorConfig
 
 
 def main() -> None:
     graph = Graph[str]()
     graph.add_nodes_from(map("".join, product("abcd", repeat=3)))
-    Simulator(graph).run()
+    config = SimulatorConfig()
+    Simulator(graph, config).run()
 
 
 if __name__ == "__main__":
@@ -19,4 +20,6 @@ if __name__ == "__main__":
 
     with cProfile.Profile() as pr:
         main()
-        pr.print_stats(pstats.SortKey.TIME)
+
+    pr.dump_stats("simulator.prof")
+    pr.print_stats(pstats.SortKey.TIME)
